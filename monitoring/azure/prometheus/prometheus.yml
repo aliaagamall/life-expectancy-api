@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: life-expectancy-api
+    scheme: https
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - ca-lifeexp-api.bluehill-ae490aaf.germanywestcentral.azurecontainerapps.io
+
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
