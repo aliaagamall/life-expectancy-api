@@ -25,4 +25,16 @@ monitoring/azure/*
 !monitoring/azure/prometheus/
 !monitoring/azure/prometheus/prometheus.yml
 
+!docker/azure/grafana/
+!docker/azure/grafana/Dockerfile
+
+!monitoring/azure/grafana/
+!monitoring/azure/grafana/provisioning/
+!monitoring/azure/grafana/provisioning/datasources/
+!monitoring/azure/grafana/provisioning/datasources/datasource.yml
+!monitoring/azure/grafana/provisioning/dashboards/
+!monitoring/azure/grafana/provisioning/dashboards/provider.yml
+!monitoring/azure/grafana/dashboards/
+!monitoring/azure/grafana/dashboards/*.json
+
 README.md
