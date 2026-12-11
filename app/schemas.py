@@ -14,6 +14,7 @@ COLUMN_MAP = {
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
+        allow_inf_nan=False,
         json_schema_extra={
             "example": {
                 "status": "Developing",
@@ -65,10 +66,7 @@ class PredictionRequest(BaseModel):
 
 
 class PredictionResponse(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        allow_inf_nan=False,
-        json_schema_extra={
+    model_config = ConfigDict(protected_namespaces=())
 
     predicted_life_expectancy: float
     unit: str = "years"
