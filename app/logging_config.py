@@ -30,11 +30,15 @@ def setup_logging(level: str = "INFO", log_file: Path | None = None) -> None:
     formatter = JsonFormatter()
 
     handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
+    file_error = None
     if log_file:
-        log_file.parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(
-            logging.handlers.RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=3, encoding="utf-8")
-        )
+        try:
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            handlers.append(
+                logging.handlers.RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=3, encoding="utf-8")
+            )
+        except OSError as exc:  # e.g. read-only or not writable (common with mounted volumes)
+            file_error = exc
     for handler in handlers:
         handler.setFormatter(formatter)
 
@@ -47,3 +51,8 @@ def setup_logging(level: str = "INFO", log_file: Path | None = None) -> None:
         uv_logger.handlers = []
         uv_logger.propagate = True
     logging.getLogger("uvicorn.access").disabled = True  # the middleware logs requests itself
+
+    if file_error:
+        logging.getLogger(__name__).warning(
+            "log_file_unavailable", extra={"log_file": str(log_file), "error": str(file_error)}
+        )
