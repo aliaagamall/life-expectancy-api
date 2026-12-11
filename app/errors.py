@@ -30,7 +30,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def validation_error_handler(request: Request, exc: RequestValidationError):
         details = [
             {
-                "field": ".".join(str(part) for part in err["loc"] if part != "body"),
+                "field": ".".join(str(part) for part in err["loc"] if part != "body" and not isinstance(part, int)) or "body",
                 "message": err["msg"],
                 "type": err["type"],
             }
