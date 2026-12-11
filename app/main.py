@@ -2,11 +2,13 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app import config
 from app.errors import register_exception_handlers
 from app.logging_config import setup_logging
+from app.metrics import MODEL_INFO, PREDICTED_VALUE, PREDICTIONS_TOTAL
 from app.middleware import request_context_middleware
 from app.model_service import ModelService
 from app.schemas import COLUMN_MAP, PredictionRequest, PredictionResponse
@@ -38,6 +40,7 @@ async def lifespan(app: FastAPI):
             "n_features": len(service.features),
         },
     )
+    MODEL_INFO.labels(service.metadata["model_name"], service.metadata["model_version"]).set(1)
     yield
     logger.info("shutdown")
 
@@ -56,6 +59,11 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.get("/model-info")
 def model_info(service: ModelService = Depends(get_service)):
     meta = service.metadata
@@ -66,6 +74,8 @@ def model_info(service: ModelService = Depends(get_service)):
 @app.post("/predict", response_model=PredictionResponse)
 def predict(payload: PredictionRequest, service: ModelService = Depends(get_service)):
     prediction = round(service.predict(payload.to_model_input()), 2)
+    PREDICTIONS_TOTAL.labels(payload.status).inc()
+    PREDICTED_VALUE.observe(prediction)
     logger.info(
         "prediction_made",
         extra={

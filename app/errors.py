@@ -7,6 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.logging_config import request_id_ctx
 from app.model_service import PredictionError
+from app.metrics import PREDICTION_FAILURES
 
 logger = logging.getLogger("app.errors")
 
@@ -53,6 +54,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(PredictionError)
     async def prediction_error_handler(request: Request, exc: PredictionError):
+        PREDICTION_FAILURES.inc()
         logger.error("prediction_failed", exc_info=exc)
         return JSONResponse(
             status_code=500,
