@@ -2,104 +2,169 @@
 
 A machine learning API that predicts life expectancy (in years) using country-level health, economic, and social indicators.
 
-The project covers the complete workflow: model training, API development, containerization, monitoring, and cloud deployment on Microsoft Azure using Terraform.
+This project brings together machine learning, backend development, containerization, cloud infrastructure, and observability — from model training to deployment on Microsoft Azure.
 
-## Overview
+**Explore the machine learning workflow:** [Life Expectancy Prediction — Kaggle Notebook](https://www.kaggle.com/code/aliaagamal/life-expectancy)
 
-The trained machine learning pipeline is served through a FastAPI application with:
+---
 
-- Input validation using Pydantic.
-- Consistent API error responses.
-- Request tracing using unique request IDs.
-- Structured JSON logging.
-- Prometheus metrics for API and prediction monitoring.
-- Grafana dashboards for observability.
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [Architecture](#architecture)
+  - [Local Architecture](#local-architecture)
+  - [Azure Architecture](#azure-architecture)
+  - [Request Flow](#request-flow)
+- [Screenshots](#screenshots)
+- [Machine Learning](#machine-learning)
+- [API Endpoints](#api-endpoints)
+  - [Example Prediction](#example-prediction)
+  - [Error Handling](#error-handling)
+- [Logging and Observability](#logging-and-observability)
+  - [Structured Logging](#structured-logging)
+  - [Prometheus Metrics](#prometheus-metrics)
+  - [Grafana Dashboards](#grafana-dashboards)
+- [Project Structure](#project-structure)
+- [Local Development](#local-development)
+  - [Prerequisites](#prerequisites)
+  - [Run Locally](#run-locally)
+  - [Run with Docker](#run-with-docker)
+- [Azure Deployment](#azure-deployment)
+  - [Azure Components](#azure-components)
+  - [Infrastructure Provisioning](#infrastructure-provisioning)
+  - [Infrastructure Teardown](#infrastructure-teardown)
+- [Testing](#testing)
+- [Model Retraining](#model-retraining)
+- [Technology Stack](#technology-stack)
+- [Engineering Practices](#engineering-practices)
+
+---
+
+## Project Overview
+
+The application serves a trained regression pipeline through a FastAPI service.
+
+It includes:
+
+- Machine learning model training and artifact management.
+- REST API development with FastAPI.
+- Request validation using Pydantic.
+- Consistent error responses and request ID tracking.
+- Structured JSON application logging.
+- Prometheus metrics and Grafana dashboards.
 - Docker-based local development.
-- Infrastructure as Code using Terraform.
-- Azure deployment using Azure Container Apps and Azure Container Registry.
+- Azure Container Apps deployment.
+- Azure Container Registry for container images.
+- Terraform-based infrastructure provisioning.
+- Remote Terraform state management.
+
+The same API and monitoring stack can run locally with Docker Compose or as containerized services on Azure.
 
 ## Architecture
 
-### Application and Monitoring Architecture
+### Local Architecture
+
+The local environment uses Docker Compose to run the API and monitoring services on a shared Docker network.
 
 ```mermaid
 flowchart LR
-    CLIENT([Client]) --> API[FastAPI Application]
+    CLIENT([Client]) -->|HTTP Requests| API
 
-    subgraph Docker["Local Docker Environment"]
-        API
-        PROM[Prometheus]
-        GRAF[Grafana]
-        PROM -->|Scrapes metrics| API
-        GRAF -->|PromQL| PROM
+    subgraph DOCKER["Docker Network: lifeexp-net"]
+        API["FastAPI API<br/>:8000"]
+        PROM["Prometheus<br/>:9090"]
+        GRAF["Grafana<br/>:3000"]
+
+        PROM -->|Scrapes /metrics| API
+        GRAF -->|PromQL Queries| PROM
     end
 
-    NB[Training Notebook] --> ART[(Model Artifacts)]
-    ART -->|Included in Docker Image| API
+    NB["Training Notebook"] --> ART[("Model Artifacts")]
+    ART -->|Included in API Image| API
 
-    API --> LOGS[Structured JSON Logs]
+    API --> LOGS["Structured JSON Logs<br/>stdout + app.log"]
 ```
 
-### Azure Deployment Architecture
+### Azure Architecture
 
-The application and monitoring stack are deployed to Azure Container Apps.
+The application and monitoring components are deployed to Microsoft Azure using Azure Container Apps.
 
 ```mermaid
 flowchart TB
-    CLIENT([Client]) --> API
+    CLIENT([Client]) -->|HTTPS| API
 
-    subgraph Azure["Microsoft Azure"]
-        subgraph RG["Resource Group"]
-            ACR[Azure Container Registry]
+    subgraph AZURE["Microsoft Azure"]
+        subgraph RG["Resource Group: rg-lifeexp"]
+            ACR["Azure Container Registry"]
 
-            subgraph ACA["Azure Container Apps Environment"]
-                API[Life Expectancy API]
-                PROM[Prometheus]
-                GRAF[Grafana]
+            subgraph ACA["Container Apps Environment"]
+                API["Life Expectancy API"]
+                PROM["Prometheus"]
+                GRAF["Grafana"]
             end
 
-            STORAGE[Azure Storage]
+            STORAGE["Azure Storage Resources"]
         end
 
-        TFSTATE[Terraform Remote State]
+        STATE["Terraform Remote State<br/>Storage Account + Blob Container"]
     end
 
-    ACR -->|Container Images| API
-    ACR -->|Container Images| PROM
-    ACR -->|Container Images| GRAF
+    ACR -->|API Image| API
+    ACR -->|Prometheus Image| PROM
+    ACR -->|Grafana Image| GRAF
 
     PROM -->|Scrapes API Metrics| API
     GRAF -->|Queries Prometheus| PROM
 
-    API -->|JSON Logs| LOGS[Container Logs]
-    TERRAFORM[Terraform] -->|Provisions Infrastructure| RG
-    TERRAFORM --> TFSTATE
+    TF["Terraform"] -->|Provisions Infrastructure| RG
+    TF -->|Stores State| STATE
 ```
 
-## Live Deployment
+### Request Flow
 
-The application is deployed on Microsoft Azure.
+Each API request passes through middleware, validation, and the model service.
 
-| Component | URL |
-|---|---|
-| API | [Life Expectancy API](https://ca-lifeexp-api.bluehill-ae490aaf.germanywestcentral.azurecontainerapps.io) |
-| API Documentation | [Swagger UI](https://ca-lifeexp-api.bluehill-ae490aaf.germanywestcentral.azurecontainerapps.io/docs) |
-| Health Check | [API Health](https://ca-lifeexp-api.bluehill-ae490aaf.germanywestcentral.azurecontainerapps.io/health) |
-| Grafana | [Grafana Dashboard](https://ca-lifeexp-grafana.bluehill-ae490aaf.germanywestcentral.azurecontainerapps.io) |
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant M as Middleware
+    participant V as Pydantic Schema
+    participant S as Model Service
 
-Prometheus runs as an internal Container App and is accessed by Grafana through the Azure Container Apps environment.
+    C->>M: POST /predict
+    M->>M: Generate request_id and start timer
+    M->>V: Validate payload
+
+    alt Invalid payload
+        V-->>M: Validation error
+        M-->>C: 422 validation_error
+    else Valid payload
+        V->>S: Convert to model input
+        S->>S: pipeline.predict()
+
+        alt Prediction fails
+            S-->>M: PredictionError
+            M-->>C: 500 prediction_failed
+        else Prediction succeeds
+            S-->>M: Prediction result
+            M-->>C: 200 + X-Request-ID
+        end
+    end
+
+    M->>M: Write structured log and record metrics
+```
 
 ## Screenshots
 
-### Local Monitoring Dashboard
+### Local Grafana Dashboard
 
 ![Local Grafana Dashboard](docs/images/grafana-dashboard.png)
 
-### Azure Monitoring Dashboard
+### Azure Grafana Dashboard
 
 ![Azure Grafana Dashboard](docs/images/azure-grafana-dashboard.png)
 
-### Prometheus Targets in Grafana Explore
+### Prometheus Targets
 
 ![Azure Grafana Explore](docs/images/azure-grafana-explore.png)
 
@@ -115,78 +180,42 @@ Prometheus runs as an internal Container App and is accessed by Grafana through 
 
 ![Azure Container Apps](docs/images/azure-container-apps.png)
 
-## Project Structure
-
-```text
-life-expectancy-api/
-├── app/
-│   ├── config.py
-│   ├── errors.py
-│   ├── logging_config.py
-│   ├── main.py
-│   ├── metrics.py
-│   ├── middleware.py
-│   ├── model_service.py
-│   └── schemas.py
-├── artifacts/
-│   ├── life_expectancy_pipeline.joblib
-│   └── metadata.json
-├── docker/
-│   ├── api/
-│   └── azure/
-│       ├── grafana/
-│       └── prometheus/
-├── docs/
-│   └── images/
-├── infra/
-│   ├── container-apps.tf
-│   ├── environment.tf
-│   ├── grafana.tf
-│   ├── main.tf
-│   ├── prometheus.tf
-│   ├── providers.tf
-│   ├── registry.tf
-│   ├── storage.tf
-│   └── scripts/
-├── monitoring/
-│   ├── azure/
-│   │   ├── grafana/
-│   │   └── prometheus/
-│   ├── grafana/
-│   ├── prometheus/
-│   └── docker-compose.yml
-├── notebooks/
-│   └── life_expectancy.ipynb
-├── tests/
-├── Makefile
-├── requirements.txt
-└── requirements-dev.txt
-```
-
 ## Machine Learning
 
-The model development workflow is implemented in `notebooks/life_expectancy.ipynb`.
+The machine learning workflow is implemented in the Kaggle notebook:
 
-It includes:
+**[Life Expectancy Prediction — Kaggle](https://www.kaggle.com/code/aliaagamal/life-expectancy)**
 
-- Exploratory Data Analysis.
+The notebook covers:
+
+- Exploratory Data Analysis (EDA).
 - Data preprocessing.
 - Model comparison and evaluation.
-- Training the selected regression pipeline.
-- Exporting the trained pipeline and metadata.
+- Regression model training.
+- Exporting the selected pipeline and model metadata.
 
-The exported artifacts are stored in `artifacts/` and loaded by the API at runtime.
+The trained model is exported to the `artifacts/` directory:
+
+```text
+artifacts/
+├── life_expectancy_pipeline.joblib
+└── metadata.json
+```
+
+The API loads the exported pipeline at startup and uses it to generate predictions.
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/health` | Application health check |
-| GET | `/model-info` | Model information and metadata |
-| POST | `/predict` | Generate a life expectancy prediction |
+| GET | `/model-info` | Model name, version, features, and metadata |
+| POST | `/predict` | Predict life expectancy |
 | GET | `/metrics` | Expose Prometheus metrics |
 
 ### Example Prediction
+
+Send a prediction request:
 
 ```bash
 curl -X POST http://localhost:8000/predict \
@@ -205,7 +234,7 @@ Example response:
 }
 ```
 
-## Error Handling
+### Error Handling
 
 The API uses a consistent error response structure.
 
@@ -214,50 +243,71 @@ The API uses a consistent error response structure.
   "error": {
     "code": "validation_error",
     "message": "Invalid request payload",
-    "details": [],
+    "details": [
+      {
+        "field": "polio",
+        "message": "Invalid value",
+        "type": "less_than_equal"
+      }
+    ],
     "request_id": "unique-request-id"
   }
 }
 ```
 
-Supported error categories include:
+Supported error categories:
 
-- `validation_error` — 422
-- `not_found` — 404
-- `method_not_allowed` — 405
-- `prediction_failed` — 500
-- `internal_error` — 500
+| Error Code | HTTP Status | Description |
+|---|---:|---|
+| `validation_error` | 422 | Invalid request payload |
+| `not_found` | 404 | Endpoint not found |
+| `method_not_allowed` | 405 | Unsupported HTTP method |
+| `prediction_failed` | 500 | Prediction processing failure |
+| `internal_error` | 500 | Unexpected application error |
 
-Every request is assigned a unique request ID, which is included in the response header and structured logs.
+Every request receives a unique request ID, which is included in the `X-Request-ID` response header and application logs.
 
 ## Logging and Observability
 
 ### Structured Logging
 
-Application logs are emitted as JSON and written to stdout and, when enabled, to a rotating log file.
+The application uses structured JSON logging.
+
+Logs are written to:
+
+- Standard output (`stdout`).
+- `logs/app.log` with log rotation when file logging is enabled.
 
 Each log entry includes a request ID to support request tracing and troubleshooting.
 
 Configuration:
 
-- `LOG_LEVEL`
-- `LOG_FILE`
+| Variable | Purpose |
+|---|---|
+| `LOG_LEVEL` | Controls the logging level |
+| `LOG_FILE` | Configures the log file path; empty means stdout only |
 
 ### Prometheus Metrics
 
-The API exposes metrics for monitoring request behavior and prediction performance, including:
+Prometheus collects application metrics through the `/metrics` endpoint.
 
-- `http_requests_total`
-- `http_request_duration_seconds`
-- `predicted_life_expectancy_years`
-- `prediction_failures_total`
-- `model_info`
+Key metrics include:
 
-Prometheus scrapes the API metrics endpoint every 15 seconds.
+| Metric | Purpose |
+|---|---|
+| `http_requests_total` | Total HTTP requests |
+| `http_request_duration_seconds` | HTTP request duration |
+| `predicted_life_expectancy_years` | Prediction distribution |
+| `prediction_failures_total` | Failed prediction count |
+| `model_info` | Model metadata |
 
-### Grafana
+Prometheus is configured to scrape the API every 15 seconds.
 
-Grafana uses Prometheus as its data source and provides dashboards for monitoring:
+### Grafana Dashboards
+
+Grafana uses Prometheus as its data source.
+
+The dashboards provide visibility into:
 
 - API request rate.
 - HTTP error ratio.
@@ -265,7 +315,77 @@ Grafana uses Prometheus as its data source and provides dashboards for monitorin
 - Prediction failures.
 - Prediction-related metrics.
 
-The same monitoring stack is available locally and in the Azure deployment.
+Separate provisioning configurations are maintained for local Docker and Azure deployments.
+
+## Project Structure
+
+```text
+life-expectancy-api/
+├── app/
+│   ├── config.py
+│   ├── errors.py
+│   ├── logging_config.py
+│   ├── main.py
+│   ├── metrics.py
+│   ├── middleware.py
+│   ├── model_service.py
+│   └── schemas.py
+│
+├── artifacts/
+│   ├── life_expectancy_pipeline.joblib
+│   └── metadata.json
+│
+├── docker/
+│   ├── api/
+│   │   └── Dockerfile
+│   └── azure/
+│       ├── grafana/
+│       │   └── Dockerfile
+│       └── prometheus/
+│           └── Dockerfile
+│
+├── docs/
+│   └── images/
+│
+├── infra/
+│   ├── container-apps.tf
+│   ├── environment.tf
+│   ├── grafana.tf
+│   ├── main.tf
+│   ├── outputs.tf
+│   ├── prometheus.tf
+│   ├── providers.tf
+│   ├── registry.tf
+│   ├── storage.tf
+│   ├── variables.tf
+│   └── scripts/
+│       ├── bootstrap-tfstate.sh
+│       └── teardown-azure.sh
+│
+├── monitoring/
+│   ├── azure/
+│   │   ├── grafana/
+│   │   │   ├── dashboards/
+│   │   │   └── provisioning/
+│   │   └── prometheus/
+│   ├── grafana/
+│   │   ├── dashboards/
+│   │   └── provisioning/
+│   ├── prometheus/
+│   └── docker-compose.yml
+│
+├── notebooks/
+│   └── life_expectancy.ipynb
+│
+├── tests/
+│   ├── conftest.py
+│   ├── sample_payload.json
+│   └── test_api.py
+│
+├── Makefile
+├── requirements.txt
+└── requirements-dev.txt
+```
 
 ## Local Development
 
@@ -275,25 +395,35 @@ The same monitoring stack is available locally and in the Azure deployment.
 - Docker Engine or Docker Desktop
 - Docker Compose
 
-### Run the API Locally
+### Run Locally
+
+Create and activate a virtual environment:
 
 ```bash
 python -m venv .venv
 
 source .venv/bin/activate
+```
 
+Install dependencies:
+
+```bash
 make install
+```
 
+Start the API:
+
+```bash
 make run
 ```
 
-API documentation:
+Open the API documentation:
 
 [http://localhost:8000/docs](http://localhost:8000/docs)
 
-### Run with Docker Compose
+### Run with Docker
 
-Start the API and monitoring services:
+Build and start the API and monitoring stack:
 
 ```bash
 make up
@@ -309,56 +439,91 @@ Local service URLs:
 
 | Service | URL |
 |---|---|
-| API Swagger | http://localhost:8000/docs |
-| Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 |
+| API Documentation | [http://localhost:8000/docs](http://localhost:8000/docs) |
+| Prometheus | [http://localhost:9090](http://localhost:9090) |
+| Grafana | [http://localhost:3000](http://localhost:3000) |
 
-Grafana's default local credentials are `admin / admin`. Override the password using `GRAFANA_ADMIN_PASSWORD`.
+Default local Grafana credentials:
 
-Run `make help` to see the available Makefile commands.
+```text
+Username: admin
+Password: admin
+```
 
-## Azure Infrastructure
+Override the default password using `GRAFANA_ADMIN_PASSWORD`.
 
-The cloud infrastructure is managed using Terraform.
+Run the following command to see all available Makefile commands:
+
+```bash
+make help
+```
+
+## Azure Deployment
+
+The cloud infrastructure is provisioned using Terraform and runs on Microsoft Azure.
 
 ### Azure Components
 
-- Azure Resource Group.
-- Azure Container Registry (ACR).
-- Azure Container Apps Environment.
-- API Container App.
-- Prometheus Container App.
-- Grafana Container App.
-- Azure Storage resources.
-- Remote Terraform state storage.
+| Component | Purpose |
+|---|---|
+| Azure Resource Group | Groups application resources |
+| Azure Container Registry | Stores application and monitoring images |
+| Azure Container Apps Environment | Hosts the containerized services |
+| API Container App | Serves prediction requests |
+| Prometheus Container App | Collects application metrics |
+| Grafana Container App | Visualizes monitoring data |
+| Azure Storage Resources | Supports the configured infrastructure |
+| Terraform Remote State | Stores Terraform state remotely |
 
-### Infrastructure as Code
+### Infrastructure Provisioning
 
-Terraform configuration is organized under `infra/`.
+Terraform configuration is maintained under `infra/`.
 
-The configuration separates infrastructure components into dedicated files for container apps, registry, storage, monitoring, providers, and environment configuration.
+The configuration is separated into dedicated files for:
 
-Terraform remote state is initialized using the bootstrap script:
+- Container Apps.
+- Container Apps Environment.
+- Container Registry.
+- Prometheus.
+- Grafana.
+- Storage.
+- Providers and variables.
+
+#### Bootstrap Terraform Remote State
+
+From the repository root:
+
+```bash
+./infra/scripts/bootstrap-tfstate.sh
+```
+
+Initialize Terraform:
 
 ```bash
 cd infra
 
-./scripts/bootstrap-tfstate.sh
-
 terraform init
+```
 
+Review the execution plan:
+
+```bash
 terraform plan
+```
 
+Apply the infrastructure:
+
+```bash
 terraform apply
 ```
 
-After deployment, Terraform outputs provide the relevant resource information.
+Configure the required Azure subscription, credentials, backend settings, and Terraform variables before deployment.
 
-**Important:** Configure the required Azure credentials, subscription, backend settings, and Terraform variables before running the deployment commands. Do not commit secrets or local state files.
+Do not commit secrets, local Terraform state files, or sensitive variable values.
 
-### Teardown
+### Infrastructure Teardown
 
-A teardown script is available at:
+A teardown script is available to remove the deployed Azure infrastructure:
 
 ```text
 infra/scripts/teardown-azure.sh
@@ -370,9 +535,16 @@ Run it from the repository root:
 ./infra/scripts/teardown-azure.sh
 ```
 
-It destroys the Terraform-managed infrastructure and removes the remote state resource group after a successful destroy.
+The script:
 
-**Warning:** This operation permanently deletes the deployed Azure resources, container registry images, storage resources, and Terraform remote state.
+1. Checks Azure CLI, Terraform, and Azure authentication.
+2. Initializes Terraform using the remote backend.
+3. Destroys Terraform-managed application infrastructure.
+4. Deletes the application Resource Group.
+5. Deletes the Terraform state Resource Group.
+6. Cleans local Terraform working data.
+
+**Warning:** Teardown permanently deletes the deployed Azure resources, container registry and images, storage resources, and remote Terraform state. Review the subscription and resource group names before confirming.
 
 ## Testing
 
@@ -382,15 +554,18 @@ Run the test suite:
 make test
 ```
 
-The tests cover API behavior, request validation, error handling, and prediction-related functionality.
+The test suite covers API behavior, validation, error handling, and prediction functionality.
 
-## Retraining the Model
+## Model Retraining
 
-1. Run `notebooks/life_expectancy.ipynb` in Google Colab.
-2. Export the trained pipeline and `metadata.json`.
-3. Replace the files in `artifacts/`.
-4. Update dependency pins if the exported model requires different library versions.
-5. Run the tests and rebuild the Docker image.
+The model can be retrained using the Kaggle notebook.
+
+1. Open [Life Expectancy Prediction on Kaggle](https://www.kaggle.com/code/aliaagamal/life-expectancy).
+2. Run the notebook.
+3. Export the trained pipeline and `metadata.json`.
+4. Replace the existing files under `artifacts/`.
+5. Update dependency pins if the model's library versions have changed.
+6. Run the tests and rebuild the Docker image.
 
 ```bash
 make test
@@ -400,37 +575,37 @@ make docker-build
 make up
 ```
 
-## Technical Stack
+## Technology Stack
 
 | Area | Technologies |
 |---|---|
-| Language | Python |
-| API | FastAPI, Uvicorn |
-| Validation | Pydantic |
+| Programming Language | Python |
+| API Framework | FastAPI, Uvicorn |
+| Data Validation | Pydantic |
 | Machine Learning | Scikit-learn, Joblib |
 | Testing | Pytest |
 | Containerization | Docker, Docker Compose |
 | Monitoring | Prometheus |
 | Visualization | Grafana |
-| Cloud | Microsoft Azure |
+| Cloud Platform | Microsoft Azure |
 | Container Platform | Azure Container Apps |
 | Container Registry | Azure Container Registry |
 | Infrastructure as Code | Terraform |
 | Version Control | Git, GitHub |
 
-## Key Engineering Practices
+## Engineering Practices
 
 - Separation of application, model, and infrastructure concerns.
 - Input validation and consistent error handling.
-- Request correlation through unique request IDs.
+- Request correlation using unique request IDs.
 - Structured application logging.
 - Metrics-driven monitoring and visualization.
 - Containerized application and monitoring services.
 - Infrastructure provisioning through Terraform.
 - Remote Terraform state management.
-- Automated testing before rebuilding and deployment.
+- Automated testing during development.
+- Separate local and cloud monitoring configurations.
 
 ---
 
-**Project:** Life Expectancy Prediction API  
-**Focus:** Machine Learning Deployment, Cloud Engineering, Infrastructure as Code, and Observability
+**Project Focus:** Machine Learning Deployment, Backend Engineering, Cloud Infrastructure, Infrastructure as Code, and Observability.
