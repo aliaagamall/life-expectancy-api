@@ -15,3 +15,5 @@ logs/
 !*.tfvars.example
 tfplan
 crash.log
+
+errored.tfstate
