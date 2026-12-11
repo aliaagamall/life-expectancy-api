@@ -1,0 +1,124 @@
+{
+  "model_name": "GradientBoosting",
+  "model_version": "1.0.0",
+  "trained_at": "2026-12-11T03:40:39+00:00",
+  "target": "life_expectancy",
+  "features": [
+    "status",
+    "adult_mortality",
+    "infant_deaths",
+    "alcohol",
+    "percentage_expenditure",
+    "hepatitis_b",
+    "measles",
+    "bmi",
+    "under-five_deaths",
+    "polio",
+    "total_expenditure",
+    "diphtheria",
+    "hiv/aids",
+    "gdp",
+    "population",
+    "thinness__1-19_years",
+    "thinness_5-9_years",
+    "income_composition_of_resources",
+    "schooling"
+  ],
+  "status_categories": [
+    "Developed",
+    "Developing"
+  ],
+  "feature_ranges": {
+    "adult_mortality": {
+      "min": 1.0,
+      "max": 717.0
+    },
+    "infant_deaths": {
+      "min": 0.0,
+      "max": 1800.0
+    },
+    "alcohol": {
+      "min": 0.01,
+      "max": 17.87
+    },
+    "percentage_expenditure": {
+      "min": 0.0,
+      "max": 18961.3486
+    },
+    "hepatitis_b": {
+      "min": 2.0,
+      "max": 99.0
+    },
+    "measles": {
+      "min": 0.0,
+      "max": 212183.0
+    },
+    "bmi": {
+      "min": 1.4,
+      "max": 77.1
+    },
+    "under-five_deaths": {
+      "min": 0.0,
+      "max": 2500.0
+    },
+    "polio": {
+      "min": 3.0,
+      "max": 99.0
+    },
+    "total_expenditure": {
+      "min": 0.37,
+      "max": 14.39
+    },
+    "diphtheria": {
+      "min": 2.0,
+      "max": 99.0
+    },
+    "hiv/aids": {
+      "min": 0.1,
+      "max": 49.9
+    },
+    "gdp": {
+      "min": 1.68135,
+      "max": 119172.7418
+    },
+    "population": {
+      "min": 34.0,
+      "max": 1179681239.0
+    },
+    "thinness__1-19_years": {
+      "min": 0.1,
+      "max": 27.7
+    },
+    "thinness_5-9_years": {
+      "min": 0.1,
+      "max": 28.6
+    },
+    "income_composition_of_resources": {
+      "min": 0.0,
+      "max": 0.936
+    },
+    "schooling": {
+      "min": 0.0,
+      "max": 20.7
+    }
+  },
+  "best_params": {
+    "model__learning_rate": 0.2,
+    "model__max_depth": 5,
+    "model__n_estimators": 200
+  },
+  "metrics": {
+    "cv_r2": 0.9580819888787007,
+    "test_r2": 0.9561882129328573,
+    "test_mae": 1.2642540683368901,
+    "test_rmse": 2.058091118296894
+  },
+  "versions": {
+    "python": "3.13.18",
+    "scikit-learn": "1.6.1",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "xgboost": "3.4.1",
+    "joblib": "1.6.0"
+  }
+}
