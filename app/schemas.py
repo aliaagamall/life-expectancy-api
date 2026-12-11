@@ -65,7 +65,10 @@ class PredictionRequest(BaseModel):
 
 
 class PredictionResponse(BaseModel):
-    model_config = ConfigDict(protected_namespaces=())
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+        json_schema_extra={
 
     predicted_life_expectancy: float
     unit: str = "years"
