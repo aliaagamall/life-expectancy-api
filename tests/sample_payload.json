@@ -1,0 +1,21 @@
+{
+  "status": "Developing",
+  "adult_mortality": 263,
+  "infant_deaths": 62,
+  "alcohol": 0.01,
+  "percentage_expenditure": 71.28,
+  "hepatitis_b": 65,
+  "measles": 1154,
+  "bmi": 19.1,
+  "under_five_deaths": 83,
+  "polio": 6,
+  "total_expenditure": 8.16,
+  "diphtheria": 65,
+  "hiv_aids": 0.1,
+  "gdp": 584.26,
+  "population": 33736494,
+  "thinness_1_19_years": 17.2,
+  "thinness_5_9_years": 17.3,
+  "income_composition_of_resources": 0.479,
+  "schooling": 10.1
+}
