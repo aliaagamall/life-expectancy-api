@@ -8,7 +8,7 @@ from pathlib import Path
 
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
 
-_STANDARD_ATTRS = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+_STANDARD_ATTRS = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "color_message"}
 
 
 class JsonFormatter(logging.Formatter):
